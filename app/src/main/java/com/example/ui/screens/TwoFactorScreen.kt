@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -54,6 +55,11 @@ import com.example.ui.theme.KinaWhite
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 
 /**
  * Pantalla del segundo factor.
@@ -72,7 +78,10 @@ fun TwoFactorScreen(
     val manager = remember(uid) { TwoFactorManager(context, uid) }
     val enrolled = remember(uid) { manager.isEnrolled() }
     // El secreto nuevo solo vive en memoria hasta que el usuario confirma con un código válido.
-    val newSecret = remember(uid) { if (enrolled) null else Totp.generateSecret() }
+    val secretText: String = rememberSaveable(uid) { Base32.encode(Totp.generateSecret()) }
+    val newSecret: ByteArray? = remember(secretText, enrolled) {
+        if (enrolled) null else Base32.decode(secretText)
+    }
 
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -161,6 +170,25 @@ fun TwoFactorScreen(
                                 color = KinaPlum, fontWeight = FontWeight.SemiBold, fontSize = 13.sp
                             )
                         }
+                        Button(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+                                } catch (e: Exception) {
+                                    error = "No encontré una app autenticadora instalada."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("totp_open_authenticator"),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = KinaLilacTint, contentColor = KinaPlum)
+                        ) { Text("Abrir en mi app autenticadora", fontWeight = FontWeight.Bold) }
+
+                        TextButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("clave", Base32.encode(newSecret)))
+                            }
+                        ) { Text("Copiar clave", color = KinaMuted) }
                     } else {
                         Text(
                             "Abre tu app autenticadora y escribe el código de 6 dígitos de Kina.",
