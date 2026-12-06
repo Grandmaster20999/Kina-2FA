@@ -1,0 +1,6 @@
+{
+  "name": "KINA",
+  "description": "Plataforma de organización académica y bienestar emocional para estudiantes universitarios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

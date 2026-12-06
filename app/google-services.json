@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "712517790917",
+    "project_id": "kina-app-6df96",
+    "storage_bucket": "kina-app-6df96.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:712517790917:android:689eb5a20919b58e2014ac",
+        "android_client_info": {
+          "package_name": "kina.com"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRDqyu6pPv0C5I4cU9MZ1hMMeHRKcmc3Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

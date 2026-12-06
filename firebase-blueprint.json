@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil del estudiante universitario autenticado en KINA.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID de Firebase Auth del usuario propietario."
+        },
+        "name": {
+          "type": "string",
+          "description": "Nombre del estudiante mostrado en el saludo personalizado."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Correo electrónico del estudiante."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "name", "email", "createdAt", "updatedAt"]
+    },
+    "Deliverable": {
+      "title": "Deliverable",
+      "description": "Entrega académica con lista manual de micro-tareas / pasos.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID de Firebase Auth del estudiante propietario."
+        },
+        "title": {
+          "type": "string",
+          "description": "Título de la entrega académica."
+        },
+        "description": {
+          "type": "string",
+          "description": "Descripción detallada, rúbrica o materiales."
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Fecha límite en formato YYYY-MM-DD."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["Alta", "Media", "Baja"],
+          "description": "Nivel de prioridad de la entrega."
+        },
+        "microTasks": {
+          "type": "array",
+          "description": "Lista acotada (1 a 30) de micro-tareas manuales ({id, titulo, completada})."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "title", "description", "dueDate", "priority", "microTasks", "createdAt", "updatedAt"]
+    },
+    "EmotionalCheckin": {
+      "title": "EmotionalCheckin",
+      "description": "Registro emocional del estudiante en El Refugio.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID de Firebase Auth del estudiante propietario."
+        },
+        "emotion": {
+          "type": "string",
+          "enum": ["MOTIVADO", "TRANQUILO", "SATURADO", "ESTRESADO"],
+          "description": "Estado emocional seleccionado."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha y hora del registro (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "emotion", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Documento privado de perfil del estudiante."
+    },
+    "/users/{userId}/deliverables/{deliverableId}": {
+      "schema": { "$ref": "#/entities/Deliverable" },
+      "description": "Subcolección de entregas académicas del estudiante."
+    },
+    "/users/{userId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/EmotionalCheckin" },
+      "description": "Subcolección de registros emocionales del estudiante."
+    }
+  }
+}
