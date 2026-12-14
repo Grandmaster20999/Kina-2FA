@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,11 +65,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Deliverable
 import com.example.data.DeliverableBucket
 import com.example.data.formatIsoDateToDisplay
+import com.example.data.formatShortSuggestedDate
 import com.example.ui.DataUiState
 import com.example.ui.components.KinaBottomNav
 import com.example.ui.components.KinaBottomTab
@@ -94,9 +98,33 @@ fun DeliverablesWallScreen(
     onSelectBottomTab: (KinaBottomTab) -> Unit
 ) {
     var selectedBucket by remember { mutableStateOf(DeliverableBucket.EN_CURSO) }
+    var didAutoSelectInitialTab by remember { mutableStateOf(false) }
     val expandedMap = remember { mutableStateMapOf<String, Boolean>() }
 
     val deliverables = (deliverablesState as? DataUiState.Success)?.data.orEmpty()
+
+    LaunchedEffect(deliverables) {
+        if (!didAutoSelectInitialTab && deliverables.isNotEmpty()) {
+            val enCursoCount = deliverables.count { it.classifyBucket() == DeliverableBucket.EN_CURSO }
+            val proximosCount = deliverables.count { it.classifyBucket() == DeliverableBucket.PROXIMOS }
+            val completadosCount = deliverables.count { it.classifyBucket() == DeliverableBucket.COMPLETADOS }
+            if (enCursoCount == 0) {
+                when {
+                    proximosCount > 0 -> {
+                        selectedBucket = DeliverableBucket.PROXIMOS
+                        didAutoSelectInitialTab = true
+                    }
+                    completadosCount > 0 -> {
+                        selectedBucket = DeliverableBucket.COMPLETADOS
+                        didAutoSelectInitialTab = true
+                    }
+                }
+            } else {
+                didAutoSelectInitialTab = true
+            }
+        }
+    }
+
     val filteredDeliverables = remember(deliverables, selectedBucket) {
         deliverables.filter { it.classifyBucket() == selectedBucket }
     }
@@ -159,89 +187,100 @@ fun DeliverablesWallScreen(
                 )
             }
 
-            // 3 Horizontal Tabs (48dp accessible height)
+            // 3 Horizontal Tabs (48dp fixed height)
             Row(modifier = Modifier.fillMaxWidth()) {
                 WallTabItem(
                     label = "EN CURSO",
                     selected = selectedBucket == DeliverableBucket.EN_CURSO,
-                    onClick = { selectedBucket = DeliverableBucket.EN_CURSO },
+                    onClick = {
+                        selectedBucket = DeliverableBucket.EN_CURSO
+                        didAutoSelectInitialTab = true
+                    },
                     testTag = "wall_tab_en_curso",
                     modifier = Modifier.weight(1f)
                 )
                 WallTabItem(
                     label = "PRÓXIMOS",
                     selected = selectedBucket == DeliverableBucket.PROXIMOS,
-                    onClick = { selectedBucket = DeliverableBucket.PROXIMOS },
+                    onClick = {
+                        selectedBucket = DeliverableBucket.PROXIMOS
+                        didAutoSelectInitialTab = true
+                    },
                     testTag = "wall_tab_proximos",
                     modifier = Modifier.weight(1f)
                 )
                 WallTabItem(
                     label = "COMPLETADOS",
                     selected = selectedBucket == DeliverableBucket.COMPLETADOS,
-                    onClick = { selectedBucket = DeliverableBucket.COMPLETADOS },
+                    onClick = {
+                        selectedBucket = DeliverableBucket.COMPLETADOS
+                        didAutoSelectInitialTab = true
+                    },
                     testTag = "wall_tab_completados",
                     modifier = Modifier.weight(1f)
                 )
             }
             HorizontalDivider(thickness = 1.dp, color = KinaBorder)
 
-            when (deliverablesState) {
-                is DataUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = KinaPlum)
-                    }
-                }
-
-                is DataUiState.Error -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = deliverablesState.message,
-                            color = KinaDanger,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                is DataUiState.Success -> {
-                    if (filteredDeliverables.isEmpty()) {
-                        EmptyWallState(
-                            bucket = selectedBucket,
-                            onCreateNewDeliverable = onCreateNewDeliverable
-                        )
-                    } else {
-                        LazyColumn(
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (deliverablesState) {
+                    is DataUiState.Loading -> {
+                        Box(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            contentAlignment = Alignment.Center
                         ) {
-                            items(
-                                items = filteredDeliverables,
-                                key = { it.id }
-                            ) { deliverable ->
-                                val expanded = expandedMap[deliverable.id] ?: false
-                                DeliverableAccordionItem(
-                                    deliverable = deliverable,
-                                    expanded = expanded,
-                                    onToggleExpand = {
-                                        expandedMap[deliverable.id] = !expanded
-                                    },
-                                    onToggleMicroTask = { stepId ->
-                                        onToggleMicroTask(deliverable, stepId)
-                                    },
-                                    onDelete = {
-                                        onDeleteDeliverable(deliverable.id)
-                                    }
-                                )
+                            CircularProgressIndicator(color = KinaPlum)
+                        }
+                    }
+
+                    is DataUiState.Error -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = deliverablesState.message,
+                                color = KinaDanger,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    is DataUiState.Success -> {
+                        if (filteredDeliverables.isEmpty()) {
+                            EmptyWallState(
+                                bucket = selectedBucket,
+                                onCreateNewDeliverable = onCreateNewDeliverable
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                itemsIndexed(
+                                    items = filteredDeliverables,
+                                    key = { _, it -> it.id }
+                                ) { index, deliverable ->
+                                    val expanded = expandedMap[deliverable.id] ?: (index == 0)
+                                    DeliverableAccordionItem(
+                                        deliverable = deliverable,
+                                        expanded = expanded,
+                                        onToggleExpand = {
+                                            expandedMap[deliverable.id] = !expanded
+                                        },
+                                        onToggleMicroTask = { stepId ->
+                                            onToggleMicroTask(deliverable, stepId)
+                                        },
+                                        onDelete = {
+                                            onDeleteDeliverable(deliverable.id)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -271,7 +310,7 @@ private fun WallTabItem(
     )
     Column(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .height(48.dp)
             .clickable(
                 role = Role.Tab,
                 onClickLabel = "Ver entregas $label",
@@ -364,8 +403,11 @@ private fun DeliverableAccordionItem(
             animationSpec = tween(220),
             label = "accordion_arrow"
         )
-        val doneCount = deliverable.microTasks.count { it.completada }
-        val totalCount = deliverable.microTasks.size
+        val effectiveTasks = deliverable.effectiveMicroTasks()
+        val doneCount = effectiveTasks.count { it.completada }
+        val totalCount = effectiveTasks.size
+        val progressFraction = if (totalCount > 0) doneCount.toFloat() / totalCount.toFloat() else 0f
+        val nextPendingStep = effectiveTasks.firstOrNull { !it.completada }
 
         Surface(
             modifier = Modifier
@@ -375,113 +417,213 @@ private fun DeliverableAccordionItem(
             color = KinaWhite,
             border = BorderStroke(1.dp, KinaBorder)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) "Contraer pasos" else "Expandir pasos",
+                        onClick = onToggleExpand
+                    )
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Fila superior: título y insignia de prioridad
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 72.dp)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = if (expanded) "Contraer pasos" else "Expandir pasos",
-                            onClick = onToggleExpand
-                        )
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Text(
+                        text = deliverable.title,
+                        color = KinaInkDark,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9999.dp))
+                            .background(
+                                if (deliverable.priority.equals("Alta", ignoreCase = true)) KinaLilacBase else KinaLilacTint
+                            )
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = deliverable.title,
-                            color = KinaInkDark,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            text = "Prioridad ${deliverable.priority}",
+                            color = KinaPlum,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                    }
+                }
+
+                // Línea de resumen: Entrega fecha y N/M subtareas
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Entrega: ${formatIsoDateToDisplay(deliverable.dueDate)}",
+                        color = KinaMuted,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "$doneCount/$totalCount subtareas",
+                        color = KinaInkDark,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Barra de progreso visual (6.dp de altura)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(9999.dp))
+                        .background(KinaLilacTint)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(9999.dp))
+                            .background(KinaPlum)
+                    )
+                }
+
+                // Vista previa cuando está contraída
+                if (!expanded) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = KinaBackground
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Assignment,
+                                contentDescription = null,
+                                tint = KinaPlum,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (nextPendingStep != null) {
+                                    "Siguiente paso: ${nextPendingStep.titulo}"
+                                } else {
+                                    "Todas las subtareas completadas"
+                                },
+                                color = KinaInkDark,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Botón/píldora explícito con ícono, texto y flecha animada
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = KinaLilacBase.copy(alpha = 0.5f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "Entrega: ${formatIsoDateToDisplay(deliverable.dueDate)} · $doneCount/$totalCount pasos",
-                                color = KinaMuted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
+                            Icon(
+                                imageVector = Icons.Rounded.Assignment,
+                                contentDescription = null,
+                                tint = KinaPlum,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(9999.dp))
-                                    .background(
-                                        if (deliverable.priority == "Alta") KinaLilacBase else KinaLilacTint
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "Prioridad ${deliverable.priority}",
-                                    color = KinaPlum,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                text = if (expanded) "Ocultar subtareas ($totalCount)" else "Ver subtareas ($totalCount)",
+                                color = KinaPlum,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (expanded) "Contraer detalles" else "Expandir detalles",
+                            tint = KinaPlum,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .rotate(arrowRotation)
+                        )
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = if (expanded) "Contraer detalles" else "Expandir detalles",
-                        tint = KinaPlum,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .rotate(arrowRotation)
-                    )
                 }
 
+                // Encabezado interno al expandir
                 AnimatedVisibility(visible = expanded) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp)
+                            .padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         HorizontalDivider(thickness = 1.dp, color = KinaDividerSoft)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (deliverable.description.isNotBlank()) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 4.dp),
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = KinaBackground
-                                ) {
-                                    Text(
-                                        text = deliverable.description,
-                                        color = KinaInkDark,
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 19.sp,
-                                        modifier = Modifier.padding(14.dp)
-                                    )
-                                }
-                            }
+                        
+                        Text(
+                            text = "Subtareas ($totalCount)",
+                            color = KinaInkDark,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
 
-                            deliverable.microTasks.forEachIndexed { index, step ->
+                        if (deliverable.description.isNotBlank()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = KinaBackground
+                            ) {
+                                Text(
+                                    text = deliverable.description,
+                                    color = KinaInkDark,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+
+                        effectiveTasks.forEachIndexed { index, step ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(
+                                        role = Role.Checkbox,
+                                        onClickLabel = "Alternar Paso ${index + 1}",
+                                        onClick = { onToggleMicroTask(step.id) }
+                                    )
+                                    .semantics {
+                                        stateDescription = if (step.completada) "Completado" else "Pendiente"
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable(
-                                            role = Role.Checkbox,
-                                            onClickLabel = "Alternar Paso ${index + 1}",
-                                            onClick = { onToggleMicroTask(step.id) }
-                                        )
-                                        .semantics {
-                                            stateDescription = if (step.completada) "Completado" else "Pendiente"
-                                        }
-                                        .padding(end = 8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -503,32 +645,49 @@ private fun DeliverableAccordionItem(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                TextButton(
-                                    onClick = onDelete,
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("delete_deliverable_${deliverable.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Eliminar entrega ${deliverable.title}",
-                                        tint = KinaDanger,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Eliminar entrega",
-                                        color = KinaDanger,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                val shortDate = formatShortSuggestedDate(step.fechaSugerida)
+                                if (shortDate.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 44.dp)
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(KinaLilacTint)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = shortDate,
+                                            color = KinaPlum,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = onDelete,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("delete_deliverable_${deliverable.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Eliminar entrega ${deliverable.title}",
+                                    tint = KinaDanger,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Eliminar entrega",
+                                    color = KinaDanger,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

@@ -68,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Deliverable
-import com.example.data.DeliverableBucket
 import com.example.data.EmotionalCheckin
 import com.example.data.MicroTask
 import com.example.data.UserProfile
@@ -90,11 +89,31 @@ import com.example.ui.theme.KinaMuted
 import com.example.ui.theme.KinaPlum
 import com.example.ui.theme.KinaWhite
 import com.example.ui.theme.NunitoSansFontFamily
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 private data class FocusMicroTaskItem(
     val deliverable: Deliverable,
     val microTask: MicroTask
 )
+
+private fun normalizeHomeIsoDate(dateStr: String): String {
+    val trimmed = dateStr.trim()
+    if (trimmed.length >= 10) {
+        val candidate = trimmed.substring(0, 10)
+        if (Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(candidate)) {
+            return candidate
+        }
+    }
+    return try {
+        val parser = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply { isLenient = false }
+        val parsed = parser.parse(trimmed) ?: return trimmed
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed)
+    } catch (_: Exception) {
+        trimmed
+    }
+}
 
 @Composable
 fun HomeScreen(
@@ -123,15 +142,12 @@ fun HomeScreen(
     val checkins = (checkinsState as? DataUiState.Success)?.data.orEmpty()
     val latestCheckin = checkins.firstOrNull()
 
-    val focusDeliverables by remember(deliverables) {
-        derivedStateOf {
-            val inProgress = deliverables.filter { it.classifyBucket() == DeliverableBucket.EN_CURSO }
-            inProgress.ifEmpty { deliverables }
-        }
+    val todayIso = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time)
     }
 
     val allMicroTasks by remember(deliverables) {
-        derivedStateOf { deliverables.flatMap { it.microTasks } }
+        derivedStateOf { deliverables.flatMap { it.effectiveMicroTasks() } }
     }
     val completedTasksCount = remember(allMicroTasks) {
         allMicroTasks.count { it.completada }
@@ -149,16 +165,24 @@ fun HomeScreen(
         label = "home_progress"
     )
 
-    val filteredFocusItems by remember(focusDeliverables, searchQuery) {
+    val filteredFocusItems by remember(deliverables, searchQuery, todayIso) {
         derivedStateOf {
             val q = searchQuery.trim().lowercase()
-            val items = focusDeliverables.flatMap { del ->
-                del.microTasks.map { step -> FocusMicroTaskItem(del, step) }
+            val todayItems = deliverables.flatMap { deliverable ->
+                deliverable.effectiveMicroTasks().filter { step ->
+                    val stepDate = step.fechaSugerida.trim()
+                    if (stepDate.isNotEmpty()) {
+                        normalizeHomeIsoDate(stepDate) == todayIso
+                    } else {
+                        normalizeHomeIsoDate(deliverable.dueDate) == todayIso
+                    }
+                }.map { step -> FocusMicroTaskItem(deliverable, step) }
             }
+
             if (q.isEmpty()) {
-                items
+                todayItems
             } else {
-                items.filter { item ->
+                todayItems.filter { item ->
                     item.microTask.titulo.lowercase().contains(q) ||
                         item.deliverable.title.lowercase().contains(q) ||
                         item.deliverable.priority.lowercase().contains(q)
@@ -593,8 +617,11 @@ fun HomeScreen(
                 is DataUiState.Success -> {
                     if (filteredFocusItems.isEmpty()) {
                         item {
+                            val hasAnyDeliverables = deliverables.isNotEmpty()
                             val msg = if (searchQuery.isNotBlank()) {
-                                "No encontramos pequeñas tareas que coincidan con \"$searchQuery\"."
+                                "No encontramos pequeñas tareas de hoy que coincidan con \"$searchQuery\"."
+                            } else if (hasAnyDeliverables) {
+                                "No tienes pequeñas tareas programadas para hoy. Toca \"Ver muro\" para ver todas tus entregas."
                             } else {
                                 "Aún no tienes pequeñas tareas pendientes. Toca \"Ver muro\" para crear tu primera entrega."
                             }
@@ -627,7 +654,7 @@ private fun FocusMicroTaskCard(
     val completed = item.microTask.completada
     val badgeBg = if (completed) {
         KinaLilacTint
-    } else if (item.deliverable.priority == "Alta") {
+    } else if (item.deliverable.priority.equals("Alta", ignoreCase = true)) {
         KinaLilacBase
     } else {
         KinaLilacTint

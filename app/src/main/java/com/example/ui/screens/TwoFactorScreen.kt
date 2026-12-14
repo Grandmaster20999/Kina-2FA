@@ -226,7 +226,7 @@ fun TwoFactorScreen(
                         modifier = Modifier.fillMaxWidth().height(52.dp).testTag("totp_submit"),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = KinaPlum, contentColor = KinaWhite)
-                    ) { Text(if (newSecret != null) "Activar y entrar" else "Verificar", fontWeight = FontWeight.Bold) }
+                    ) { Text(if (newSecret != null) "Activar y entrar" else "Verificar", color = KinaWhite, fontWeight = FontWeight.Bold) }
 
                     TextButton(onClick = onCancel) { Text("Cancelar y cerrar sesión", color = KinaMuted) }
                 }

@@ -7,6 +7,7 @@ import com.example.data.Deliverable
 import com.example.data.DeliverablePriority
 import com.example.data.EmotionType
 import com.example.data.EmotionalCheckin
+import com.example.data.GeminiService
 import com.example.data.KinaRepository
 import com.example.data.MicroTask
 import com.example.data.UserProfile
@@ -25,6 +26,13 @@ sealed interface DataUiState<out T> {
     data object Loading : DataUiState<Nothing>
     data class Success<T>(val data: T) : DataUiState<T>
     data class Error(val message: String) : DataUiState<Nothing>
+}
+
+sealed interface AiStepsUiState {
+    data object Idle : AiStepsUiState
+    data object Loading : AiStepsUiState
+    data class Success(val steps: List<MicroTask>) : AiStepsUiState
+    data class Error(val message: String) : AiStepsUiState
 }
 
 class KinaViewModel(
@@ -101,6 +109,34 @@ class KinaViewModel(
 
     private val _actionError = MutableStateFlow<String?>(null)
     val actionError: StateFlow<String?> = _actionError.asStateFlow()
+
+    private val _aiStepsState = MutableStateFlow<AiStepsUiState>(AiStepsUiState.Idle)
+    val aiStepsState: StateFlow<AiStepsUiState> = _aiStepsState.asStateFlow()
+
+    fun clearAiStepsState() {
+        _aiStepsState.value = AiStepsUiState.Idle
+    }
+
+    fun generateAiSteps(title: String, description: String, dueDate: String) {
+        viewModelScope.launch {
+            val trimmedTitle = title.trim()
+            val trimmedDesc = description.trim()
+            if (trimmedTitle.isEmpty() || trimmedDesc.isEmpty() || !Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").matches(dueDate)) {
+                _aiStepsState.value = AiStepsUiState.Error("Ingresa título, descripción y fecha límite válida (AAAA-MM-DD) antes de dividir con IA.")
+                return@launch
+            }
+
+            _aiStepsState.value = AiStepsUiState.Loading
+            val result = GeminiService.generateSteps(trimmedTitle, trimmedDesc, dueDate)
+            if (result.isSuccess) {
+                val steps = result.getOrNull().orEmpty()
+                _aiStepsState.value = AiStepsUiState.Success(steps)
+            } else {
+                val errorMsg = result.exceptionOrNull()?.localizedMessage ?: "Error al generar pasos con IA."
+                _aiStepsState.value = AiStepsUiState.Error(errorMsg)
+            }
+        }
+    }
 
     init {
         viewModelScope.launch {

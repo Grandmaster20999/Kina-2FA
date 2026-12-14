@@ -490,6 +490,7 @@ fun AuthScreen(
                                             Icons.Rounded.PersonAdd
                                         },
                                         contentDescription = null,
+                                        tint = KinaWhite,
                                         modifier = Modifier.size(19.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -499,6 +500,7 @@ fun AuthScreen(
                                         } else {
                                             "Crear cuenta"
                                         },
+                                        color = KinaWhite,
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )

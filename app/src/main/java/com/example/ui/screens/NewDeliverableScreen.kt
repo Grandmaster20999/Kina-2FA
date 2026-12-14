@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +80,8 @@ import com.example.data.DeliverablePriority
 import com.example.data.MicroTask
 import com.example.data.defaultDueDatePlusDays
 import com.example.data.formatIsoDateToDisplay
+import com.example.data.formatShortSuggestedDate
+import com.example.ui.AiStepsUiState
 import com.example.ui.components.KinaHeader
 import com.example.ui.components.KinaMobileShell
 import com.example.ui.theme.KinaBorder
@@ -97,6 +101,9 @@ import java.util.UUID
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewDeliverableScreen(
+    aiStepsState: AiStepsUiState = AiStepsUiState.Idle,
+    onGenerateAiSteps: (String, String, String) -> Unit = { _, _, _ -> },
+    onClearAiStepsState: () -> Unit = {},
     onBackClick: () -> Unit,
     onSaveDeliverable: (
         title: String,
@@ -118,6 +125,22 @@ fun NewDeliverableScreen(
     var isSaving by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    LaunchedEffect(aiStepsState) {
+        when (val state = aiStepsState) {
+            is AiStepsUiState.Success -> {
+                steps.clear()
+                steps.addAll(state.steps)
+                validationError = "¡${state.steps.size} micro-tareas generadas con éxito con IA!"
+                onClearAiStepsState()
+            }
+            is AiStepsUiState.Error -> {
+                validationError = state.message
+                onClearAiStepsState()
+            }
+            else -> {}
+        }
+    }
+
     fun addManualStep() {
         val cleaned = stepDraft.trim()
         if (cleaned.isNotEmpty() && steps.size < 30) {
@@ -125,7 +148,8 @@ fun NewDeliverableScreen(
                 MicroTask(
                     id = UUID.randomUUID().toString(),
                     titulo = cleaned,
-                    completada = false
+                    completada = false,
+                    fechaSugerida = dueDate
                 )
             )
             stepDraft = ""
@@ -211,7 +235,7 @@ fun NewDeliverableScreen(
                         title = it
                         validationError = null
                     },
-                    placeholder = "Ej. TAREA: PLATAFORMA CISCO",
+                    placeholder = "Ej. Tarea: Proyecto de Redes",
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
@@ -223,14 +247,57 @@ fun NewDeliverableScreen(
 
             // 2. Redacta a detalle la tarea
             FieldGroup(label = "Redacta a detalle la tarea") {
-                RoundedWhiteTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    placeholder = "Describe instrucciones, rúbrica o materiales necesarios...",
-                    singleLine = false,
-                    minLines = 3,
-                    modifier = Modifier.testTag("new_deliverable_description_input")
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RoundedWhiteTextField(
+                        value = description,
+                        onValueChange = {
+                            description = it
+                            validationError = null
+                        },
+                        placeholder = "Describe instrucciones, rúbrica o materiales necesarios...",
+                        singleLine = false,
+                        minLines = 3,
+                        modifier = Modifier.testTag("new_deliverable_description_input")
+                    )
+
+                    val isAiLoading = aiStepsState is AiStepsUiState.Loading
+                    OutlinedButton(
+                        onClick = {
+                            onGenerateAiSteps(title, description, dueDate)
+                        },
+                        enabled = !isAiLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .testTag("ai_split_button"),
+                        shape = RoundedCornerShape(9999.dp),
+                        border = BorderStroke(1.5.dp, KinaPlum),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = KinaLilacBase.copy(alpha = 0.3f),
+                            contentColor = KinaPlum
+                        )
+                    ) {
+                        if (isAiLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = KinaPlum,
+                                strokeWidth = 2.5.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Generando pasos con IA...",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = "Dividir pasos con IA",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             // 3. Fecha límite
@@ -283,7 +350,7 @@ fun NewDeliverableScreen(
                 }
             }
 
-            // 4. Nivel de prioridad (48dp pills with selected check)
+            // 4. Nivel de prioridad
             FieldGroup(label = "Nivel de prioridad") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -336,7 +403,7 @@ fun NewDeliverableScreen(
                 }
             }
 
-            // 5. Módulo obligatorio "Pequeñas tareas / Pasos" (100% manual)
+            // 5. Módulo "Pequeñas tareas / Pasos" (Editable / Manual o IA)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -354,7 +421,7 @@ fun NewDeliverableScreen(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Agrega manualmente cada paso pequeño. Desliza o toca X para borrar.",
+                            text = "Edita textos, cambia o quita fechas sugeridas, borra pasos o agrega más manualmente.",
                             color = KinaMuted,
                             fontSize = 12.5.sp,
                             lineHeight = 17.sp,
@@ -408,7 +475,19 @@ fun NewDeliverableScreen(
                         ManualStepRow(
                             index = index,
                             step = step,
-                            onRemove = { steps.remove(step) }
+                            onRemove = { steps.remove(step) },
+                            onUpdateTitle = { newTitle ->
+                                val idx = steps.indexOfFirst { it.id == step.id }
+                                if (idx != -1) {
+                                    steps[idx] = steps[idx].copy(titulo = newTitle)
+                                }
+                            },
+                            onUpdateDate = { newDate ->
+                                val idx = steps.indexOfFirst { it.id == step.id }
+                                if (idx != -1) {
+                                    steps[idx] = steps[idx].copy(fechaSugerida = newDate)
+                                }
+                            }
                         )
                     }
                 }
@@ -432,7 +511,7 @@ fun NewDeliverableScreen(
                         return@Button
                     }
                     if (steps.isEmpty()) {
-                        validationError = "Agrega al menos 1 pequeña tarea manual antes de guardar."
+                        validationError = "Agrega al menos 1 pequeña tarea o usa la IA antes de guardar."
                         return@Button
                     }
                     validationError = null
@@ -474,11 +553,13 @@ fun NewDeliverableScreen(
                     Icon(
                         imageVector = Icons.Rounded.Save,
                         contentDescription = null,
+                        tint = KinaWhite,
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Guardar Entrega",
+                        color = KinaWhite,
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -579,8 +660,63 @@ private fun RoundedWhiteTextField(
 private fun ManualStepRow(
     index: Int,
     step: MicroTask,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onUpdateTitle: (String) -> Unit,
+    onUpdateDate: (String) -> Unit
 ) {
+    var isEditing by remember { mutableStateOf(false) }
+    var editText by remember { mutableStateOf(step.titulo) }
+    var showStepDatePicker by remember { mutableStateOf(false) }
+
+    if (showStepDatePicker) {
+        val initialMillis = remember(step.fechaSugerida) {
+            try {
+                SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }.parse(step.fechaSugerida)?.time
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showStepDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                                timeZone = TimeZone.getTimeZone("UTC")
+                            }
+                            onUpdateDate(fmt.format(Date(millis)))
+                        }
+                        showStepDatePicker = false
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Aceptar", color = KinaPlum, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showStepDatePicker = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancelar", color = KinaMuted, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        ) {
+            DatePicker(
+                state = datePickerState,
+                colors = DatePickerDefaults.colors(
+                    selectedDayContainerColor = KinaPlum,
+                    todayDateBorderColor = KinaPlum,
+                    todayContentColor = KinaPlum
+                )
+            )
+        }
+    }
+
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) {
@@ -630,32 +766,114 @@ private fun ManualStepRow(
             color = KinaWhite,
             border = BorderStroke(1.dp, KinaBorder)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Paso ${index + 1}: ${step.titulo}",
-                    color = KinaInkDark,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("remove_step_${step.id}")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Eliminar paso ${index + 1}: ${step.titulo}",
-                        tint = KinaDanger,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "Paso ${index + 1}",
+                        color = KinaPlum,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (isEditing) {
+                                    onUpdateTitle(editText)
+                                }
+                                isEditing = !isEditing
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isEditing) Icons.Rounded.Check else Icons.Rounded.Edit,
+                                contentDescription = if (isEditing) "Guardar edición" else "Editar paso",
+                                tint = KinaPlum,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onRemove,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Eliminar paso ${index + 1}",
+                                tint = KinaDanger,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (isEditing) {
+                    RoundedWhiteTextField(
+                        value = editText,
+                        onValueChange = {
+                            editText = it
+                            onUpdateTitle(it)
+                        },
+                        placeholder = "Descripción del paso...",
+                        singleLine = true,
+                        cornerRadius = 14
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = step.titulo,
+                            color = KinaInkDark,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                onClick = { showStepDatePicker = true },
+                                shape = RoundedCornerShape(99.dp),
+                                color = KinaLilacBase.copy(alpha = 0.6f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CalendarToday,
+                                        contentDescription = null,
+                                        tint = KinaPlum,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = if (step.fechaSugerida.isNotBlank()) formatShortSuggestedDate(step.fechaSugerida) else "Asignar fecha",
+                                        color = KinaPlum,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (step.fechaSugerida.isNotBlank()) {
+                                TextButton(
+                                    onClick = { onUpdateDate("") },
+                                    modifier = Modifier.heightIn(min = 24.dp)
+                                ) {
+                                    Text("Quitar fecha", color = KinaMuted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

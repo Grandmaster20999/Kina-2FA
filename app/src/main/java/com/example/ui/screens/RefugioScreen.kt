@@ -559,6 +559,7 @@ private fun EmotionalContainmentModal(
                     ) {
                         Text(
                             text = "Entendido",
+                            color = KinaWhite,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )

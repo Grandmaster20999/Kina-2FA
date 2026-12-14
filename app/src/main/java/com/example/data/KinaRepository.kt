@@ -139,7 +139,8 @@ class KinaRepository(
                 mapOf(
                     "id" to task.id,
                     "titulo" to task.titulo.trim().take(200),
-                    "completada" to task.completada
+                    "completada" to task.completada,
+                    "fechaSugerida" to task.fechaSugerida
                 )
             }
 
@@ -186,7 +187,8 @@ class KinaRepository(
                 mapOf(
                     "id" to task.id,
                     "titulo" to task.titulo,
-                    "completada" to task.completada
+                    "completada" to task.completada,
+                    "fechaSugerida" to task.fechaSugerida
                 )
             }
 

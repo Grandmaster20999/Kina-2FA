@@ -15,10 +15,12 @@ enum class DeliverablePriority(val label: String) {
     BAJA("Baja");
 
     companion object {
-        fun fromRaw(raw: String?): DeliverablePriority =
-            entries.firstOrNull {
-                it.label.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true)
+        fun fromRaw(raw: String?): DeliverablePriority {
+            val cleaned = raw?.trim()
+            return entries.firstOrNull {
+                it.label.equals(cleaned, ignoreCase = true) || it.name.equals(cleaned, ignoreCase = true)
             } ?: MEDIA
+        }
     }
 }
 
@@ -76,7 +78,8 @@ data class UserProfile(
 data class MicroTask(
     val id: String = "",
     val titulo: String = "",
-    val completada: Boolean = false
+    val completada: Boolean = false,
+    val fechaSugerida: String = ""
 )
 
 @Keep
@@ -94,12 +97,37 @@ data class Deliverable(
 ) {
     fun priorityEnum(): DeliverablePriority = DeliverablePriority.fromRaw(priority)
 
-    fun isCompletedBucket(): Boolean =
-        microTasks.isNotEmpty() && microTasks.all { it.completada }
+    fun effectiveMicroTasks(): List<MicroTask> {
+        val mapped = microTasks.map { task ->
+            if (task.fechaSugerida.isBlank() && dueDate.isNotBlank()) {
+                task.copy(fechaSugerida = dueDate)
+            } else {
+                task
+            }
+        }
+        return mapped.sortedWith(
+            compareBy<MicroTask> { task ->
+                if (task.fechaSugerida.isBlank()) 1 else 0
+            }.thenBy { task ->
+                task.fechaSugerida.ifBlank { "9999-12-31" }
+            }.thenBy { task ->
+                if (task.completada) 1 else 0
+            }.thenBy { task ->
+                microTasks.indexOf(task)
+            }
+        )
+    }
+
+    fun isCompletedBucket(): Boolean {
+        val tasks = effectiveMicroTasks()
+        return tasks.isNotEmpty() && tasks.all { it.completada }
+    }
 
     fun classifyBucket(): DeliverableBucket {
         if (isCompletedBucket()) return DeliverableBucket.COMPLETADOS
-        if (priorityEnum() == DeliverablePriority.ALTA || isDueWithinDays(dueDate, 3)) {
+        val tasks = effectiveMicroTasks()
+        val hasStarted = tasks.isNotEmpty() && tasks.any { it.completada }
+        if (priorityEnum() == DeliverablePriority.ALTA || isDueWithinDays(dueDate, 3) || hasStarted) {
             return DeliverableBucket.EN_CURSO
         }
         return DeliverableBucket.PROXIMOS
@@ -125,19 +153,28 @@ fun defaultDueDatePlusDays(days: Int = 2): String {
 
 fun formatIsoDateToDisplay(isoDate: String): String {
     return try {
+        val trimmed = isoDate.trim()
+        val normalized = if (trimmed.length >= 10) trimmed.substring(0, 10) else trimmed
         val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
-        val date = parser.parse(isoDate) ?: return isoDate
+        val date = parser.parse(normalized) ?: run {
+            val fallback = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply { isLenient = false }
+            fallback.parse(trimmed) ?: return isoDate
+        }
         SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(date)
     } catch (_: Exception) {
         isoDate
     }
 }
 
-fun isDueWithinDays(isoDate: String, maxDays: Int): Boolean {
+fun formatShortSuggestedDate(isoDate: String): String {
+    if (isoDate.isBlank()) return ""
     return try {
+        val trimmed = isoDate.trim()
+        val normalized = if (trimmed.length >= 10) trimmed.substring(0, 10) else trimmed
         val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
-        val parsed = parser.parse(isoDate) ?: return false
-        val dueCal = Calendar.getInstance().apply {
+        val parsed = parser.parse(normalized) ?: return ""
+
+        val targetCal = Calendar.getInstance().apply {
             time = parsed
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -146,6 +183,43 @@ fun isDueWithinDays(isoDate: String, maxDays: Int): Boolean {
         }
         val todayCal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val diffDays = (targetCal.timeInMillis - todayCal.timeInMillis) / 86_400_000L
+
+        when (diffDays) {
+            0L -> "Hoy"
+            1L -> "Mañana"
+            else -> {
+                val fmt = SimpleDateFormat("d MMM", Locale.forLanguageTag("es"))
+                fmt.format(parsed)
+            }
+        }
+    } catch (_: Exception) {
+        ""
+    }
+}
+
+fun isDueWithinDays(isoDate: String, maxDays: Int): Boolean {
+    return try {
+        val trimmed = isoDate.trim()
+        val normalizedIso = if (trimmed.length >= 10) trimmed.substring(0, 10) else trimmed
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val parsed = parser.parse(normalizedIso) ?: run {
+            val fallbackParser = SimpleDateFormat("dd/MM/yyyy", Locale.US).apply { isLenient = false }
+            fallbackParser.parse(trimmed) ?: return false
+        }
+        val dueCal = Calendar.getInstance().apply {
+            time = parsed
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val todayCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 12)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)

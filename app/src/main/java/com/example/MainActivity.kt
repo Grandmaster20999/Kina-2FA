@@ -250,6 +250,7 @@ private fun AuthenticatedFlow(
     val deliverablesState by viewModel.deliverablesState.collectAsStateWithLifecycle()
     val checkinsState by viewModel.checkinsState.collectAsStateWithLifecycle()
     val actionError by viewModel.actionError.collectAsStateWithLifecycle()
+    val aiStepsState by viewModel.aiStepsState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
 
@@ -318,6 +319,9 @@ private fun AuthenticatedFlow(
                 navController.popBackStack()
             }
             NewDeliverableScreen(
+                aiStepsState = aiStepsState,
+                onGenerateAiSteps = viewModel::generateAiSteps,
+                onClearAiStepsState = viewModel::clearAiStepsState,
                 onBackClick = { navController.popBackStack() },
                 onSaveDeliverable = { title, description, dueDate, priority, microTasks, onDone, onError ->
                     viewModel.createDeliverable(
