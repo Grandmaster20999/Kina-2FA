@@ -120,6 +120,7 @@ fun SplashScreen(
             ) {
                 Text(
                     text = "Iniciar",
+                    color = KinaWhite,
                     fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -127,6 +128,7 @@ fun SplashScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = "Ir a inicio de sesión",
+                    tint = KinaWhite,
                     modifier = Modifier.size(18.dp)
                 )
             }
